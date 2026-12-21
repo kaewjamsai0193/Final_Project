@@ -2,7 +2,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 
 def round_money(x) -> Decimal:
-    """ปัดเป็นทศนิยม 2 ตำแหน่ง แบบปัดครึ่งขึ้นที่คนไทยคุ้น"""
+    """ปัดเป็นทศนิยม 2 ตำแหน่ง """
     return Decimal(x).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 

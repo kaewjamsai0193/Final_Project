@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
-import { api, formatDate, formatMoney, formatQty, plainNumber } from "../../api";
+import { api, formatMoney, formatQty, plainNumber } from "../../api";
 import FormPage from "../../components/FormPage";
 
 // หน้าบันทึกรับของ เลือกใบสั่งซื้อ ของที่ค้างรับเติมเป็นบรรทัดให้เอง (จำนวนเท่ายอดค้าง) กรอกแค่ยอดเงิน
@@ -14,7 +14,9 @@ export default function GoodsReceiptFormPage() {
     queryKey: ["purchase-orders", { status: "open" }],
     queryFn: () => api("/purchase-orders?status=open"),
   });
-  const po = openPos.data?.find((p) => p.id === poId);
+  // มีใบรอรับใบเดียว เลือกให้เลย ช่องเลือกโชว์อยู่ว่าใบไหน
+  const pickedId = poId ?? (openPos.data?.length === 1 ? openPos.data[0].id : null);
+  const po = openPos.data?.find((p) => p.id === pickedId);
 
   const { register, handleSubmit, control, watch } = useForm({ defaultValues: { items: [] } });
   const { fields, replace } = useFieldArray({ control, name: "items" });
@@ -45,7 +47,7 @@ export default function GoodsReceiptFormPage() {
       api("/goods-receipts", {
         method: "POST",
         body: {
-          po_id: poId,
+          po_id: pickedId,
           items: form.items
             .filter((it) => Number(it.qty) > 0) // ใส่ 0 = ไม่มา ไม่ต้องส่ง
             .map((it) => ({ product_id: it.product_id, qty: it.qty, cost_total: it.cost_total || "0" })),
@@ -79,85 +81,76 @@ export default function GoodsReceiptFormPage() {
         </>
       }
     >
-      <div className="space-y-2">
-        <h2 className="font-semibold">1. เลือกใบสั่งซื้อที่ของมาส่ง</h2>
-        {openPos.error && <p className="field-error">{openPos.error.message}</p>}
-        {openPos.data?.length === 0 && <p className="text-muted">ไม่มีใบสั่งซื้อที่รอรับของ</p>}
-        <div role="radiogroup" aria-label="ใบสั่งซื้อ" className="grid gap-2 sm:grid-cols-2">
-          {openPos.data?.map((p) => {
-            const pending = p.items.filter((i) => Number(i.qty_remaining) > 0).length;
-            const selected = p.id === poId;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setPoId(p.id)}
-                className={`rounded-lg border-2 p-3 text-left ${
-                  selected ? "border-accent bg-accent-soft" : "border-line bg-white hover:bg-surface"
-                }`}
-              >
-                <div className="font-bold">
-                  {p.display_number} · {p.supplier_name}
-                </div>
-                <div className="text-sm text-muted">
-                  {formatDate(p.created_at)} · ค้างรับ {pending} รายการ
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {openPos.error && <p className="field-error">{openPos.error.message}</p>}
+      {openPos.data?.length === 0 ? (
+        <p className="text-muted">ไม่มีใบสั่งซื้อที่รอรับของ</p>
+      ) : (
+        <label className="block">
+          <span className="label">ใบสั่งซื้อ</span>
+          <select
+            className="input"
+            required
+            value={pickedId ?? ""}
+            onChange={(e) => setPoId(Number(e.target.value))}
+          >
+            <option value="" disabled>
+              {openPos.data ? "เลือกใบสั่งซื้อ" : "กำลังโหลด…"}
+            </option>
+            {openPos.data?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_number} · {p.supplier_name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {po && (
         <>
-          <h2 className="font-semibold">2. ใส่จำนวนที่มาจริง และยอดเงินตามบิล</h2>
-          <p className="text-sm text-muted">
-            จำนวนกรอกให้เท่ายอดค้างแล้ว มาไม่ครบแก้เป็นจำนวนที่มาจริง ไม่มาเลยใส่ 0 แล้วกรอกยอดเงิน (ก่อน VAT) ตามบิล
-          </p>
-          <ol className="card divide-y divide-line py-0">
-            {fields.map((field, i) => (
-              <li key={field.id} className="space-y-2 py-3">
-                <div>
-                  <div className="font-medium">
-                    {i + 1}. {field.name}
+          {/* แบบเดียวกับหน้าสร้างใบสั่งซื้อ หัวคอลัมน์ครั้งเดียว มือถือชื่อขึ้นบรรทัดเอง ช่องกรอกชิดขวา */}
+          <div className="card py-3">
+            <div aria-hidden="true" className="flex gap-x-2 text-sm text-muted">
+              <span className="flex-1">สินค้า</span>
+              <span className="w-20 text-right">มาจริง</span>
+              <span className="w-28 text-right">ยอดก่อน VAT</span>
+            </div>
+            <ol className="divide-y divide-line">
+              {fields.map((field, i) => (
+                <li key={field.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
+                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                    <div className="font-medium">
+                      {i + 1}. {field.name}
+                    </div>
+                    <div className="text-sm text-muted">
+                      {field.code} · ค้างรับ {formatQty(field.remaining)} {field.unit}
+                    </div>
                   </div>
-                  <div className="text-sm text-muted">
-                    {field.code} · ค้างรับ {formatQty(field.remaining)} {field.unit}
-                  </div>
-                </div>
-                <div className="grid grid-cols-[7rem_8rem] gap-3">
-                  <label>
-                    <span className="block text-sm text-muted">มาจริง ({field.unit})</span>
-                    <input
-                      className="input num text-right"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      max={field.remaining}
-                      required
-                      {...register(`items.${i}.qty`)}
-                    />
-                  </label>
-                  <label>
-                    <span className="block text-sm text-muted">ยอดเงิน (บาท)</span>
-                    <input
-                      className="input num text-right"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      required={Number(items[i]?.qty) > 0}
-                      {...register(`items.${i}.cost_total`)}
-                    />
-                  </label>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="text-sm text-muted">บันทึกแล้วแก้ไม่ได้ ของที่ยังไม่มารับเพิ่มได้อีกใบภายหลัง</p>
+                  <input
+                    aria-label={`มาจริง ${field.name} (${field.unit})`}
+                    className="input num ml-auto w-20 text-right"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    max={field.remaining}
+                    required
+                    {...register(`items.${i}.qty`)}
+                  />
+                  <input
+                    aria-label={`ยอดเงินก่อน VAT ${field.name} (บาท)`}
+                    className="input num w-28 text-right"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    required={Number(items[i]?.qty) > 0}
+                    {...register(`items.${i}.cost_total`)}
+                  />
+                </li>
+              ))}
+            </ol>
+          </div>
+          <p className="text-sm text-muted">ของไม่มาใส่ 0 รับเพิ่มทีหลังได้ · บันทึกแล้วแก้ไม่ได้</p>
         </>
       )}
     </FormPage>

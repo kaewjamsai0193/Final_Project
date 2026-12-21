@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { api, formatMoney, formatQty } from "../../api";
@@ -77,58 +77,8 @@ export default function PurchaseOrderFormPage() {
         </div>
       </details>
 
-      <ol className="card divide-y divide-line py-0">
-        {fields.length === 0 && <li className="py-4 text-muted">ยังไม่มีรายการ ค้นสินค้าด้านล่างเพื่อเพิ่ม</li>}
-        {fields.map((field, i) => (
-          <li key={field.id} className="space-y-2 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="font-medium">
-                  {i + 1}. {field.product.name}
-                </div>
-                <div className="text-sm text-muted">
-                  {field.product.code} · เหลือ {formatQty(field.product.qty_on_hand)} {field.product.unit}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="text-sm whitespace-nowrap text-danger underline"
-                onClick={() => remove(i)}
-              >
-                ลบ
-              </button>
-            </div>
-            <div className="grid grid-cols-[7rem_8rem] gap-3">
-              <label>
-                <span className="block text-sm text-muted">จำนวน ({field.product.unit})</span>
-                <input
-                  className="input num text-right"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  {...register(`items.${i}.qty`)}
-                />
-              </label>
-              <label>
-                <span className="block text-sm text-muted">ราคา/หน่วย</span>
-                <input
-                  className="input num text-right"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  {...register(`items.${i}.unit_price`)}
-                />
-              </label>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="card space-y-2">
-        <div className="font-semibold">เพิ่มสินค้า</div>
+      {/* ค้นอยู่บน รายการอยู่ล่าง เพิ่มแล้วเห็นบรรทัดใหม่ใต้ช่องค้นเลย ไม่ต้องเลื่อนหา */}
+      <div className="card space-y-3">
         <ProductSearch onPick={add} isPicked={picked} />
         {lowStock.length > 0 && (
           <button
@@ -139,6 +89,59 @@ export default function PurchaseOrderFormPage() {
             <AlertTriangle size={20} />
             เพิ่มของที่ถึงจุดเตือนทั้งหมด ({lowStock.length})
           </button>
+        )}
+        {fields.length > 0 && (
+          <div className="border-t border-line pt-3">
+            {/* หัวคอลัมน์โชว์ครั้งเดียว ช่องกรอกแต่ละบรรทัดมี aria-label แทน
+                มือถือชื่อสินค้าขึ้นบรรทัดเอง ช่องกรอกชิดขวา หัวคอลัมน์เลยตรงกันทั้งสองแบบ */}
+            <div aria-hidden="true" className="flex gap-x-2 text-sm text-muted">
+              <span className="flex-1">สินค้า</span>
+              <span className="w-20 text-right">จำนวน</span>
+              <span className="w-24 text-right">ราคา/หน่วย</span>
+              <span className="w-11" />
+            </div>
+            <ol className="divide-y divide-line">
+              {fields.map((field, i) => (
+                <li key={field.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
+                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                    <div className="font-medium">
+                      {i + 1}. {field.product.name}
+                    </div>
+                    <div className="text-sm text-muted">
+                      {field.product.code} · เหลือ {formatQty(field.product.qty_on_hand)} {field.product.unit}
+                    </div>
+                  </div>
+                  <input
+                    aria-label={`จำนวน ${field.product.name} (${field.product.unit})`}
+                    className="input num ml-auto w-20 text-right"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    {...register(`items.${i}.qty`)}
+                  />
+                  <input
+                    aria-label={`ราคาต่อหน่วย ${field.product.name}`}
+                    className="input num w-24 text-right"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    {...register(`items.${i}.unit_price`)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`ลบ ${field.product.name}`}
+                    className="btn btn-ghost btn-icon text-danger"
+                    onClick={() => remove(i)}
+                  >
+                    <X size={20} />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
         )}
       </div>
     </FormPage>
